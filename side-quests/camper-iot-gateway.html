@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Camper IoT Gateway | novovictus</title>
+  <meta name="description" content="Engineering log for a mobile Zigbee and MQTT edge gateway with Tailscale, Starlink, offline buffering and automatic Wi-Fi failover." />
+  <link rel="canonical" href="https://ninja-neer.net/side-quests/camper-iot-gateway.html" />
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, sans-serif;
+      background: #0f1115;
+      color: #e6e8ee;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 40px 20px;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      margin-bottom: 10px;
+    }
+
+    h2 {
+      margin-top: 32px;
+      margin-bottom: 8px;
+    }
+
+    h3 {
+      margin-top: 22px;
+      margin-bottom: 6px;
+      color: #e6e8ee;
+    }
+
+    p, li {
+      color: #a7adbb;
+      line-height: 1.55;
+    }
+
+    a {
+      color: #78a6ff;
+      font-weight: bold;
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .card {
+      border: 1px solid #2a2f3a;
+      border-radius: 12px;
+      padding: 20px;
+      margin-top: 20px;
+      background: #171a21;
+    }
+
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0;
+      margin-top: 12px;
+    }
+
+    .links a {
+      display: inline-block;
+      margin-right: 14px;
+    }
+
+    .links a + a {
+      border-left: 2px solid #5f6b82;
+      padding-left: 14px;
+    }
+
+    .tag {
+      display: inline-block;
+      margin-top: 10px;
+      margin-right: 6px;
+      padding: 4px 8px;
+      border: 1px solid #2a2f3a;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      color: #a7adbb;
+    }
+
+    .split {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .box {
+      border: 1px solid #2a2f3a;
+      border-radius: 10px;
+      padding: 14px;
+      background: #11141a;
+    }
+
+    .box h3 {
+      margin-top: 0;
+    }
+
+    pre {
+      border: 1px solid #2a2f3a;
+      border-radius: 10px;
+      padding: 14px;
+      overflow-x: auto;
+      background: #11141a;
+      color: #e6e8ee;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92rem;
+    }
+
+    .muted {
+      color: #777;
+      font-size: 0.9rem;
+    }
+  </style>
+  <style>table{border-collapse:collapse;width:100%;margin:12px 0}th,td{text-align:left;padding:9px;border-bottom:1px solid #2a2f3a}td{color:#a7adbb}.table-wrap{overflow-x:auto}</style>
+</head>
+<body><div class="container">
+<p class="muted"><a href="/">← Back to novovictus</a></p>
+<h1>Camper IoT Gateway</h1>
+<p>A mobile edge-system experiment extending Home Assistant telemetry beyond local radio coverage without extending the Zigbee mesh itself.</p>
+<div><span class="tag">Raspberry Pi</span><span class="tag">MQTT</span><span class="tag">Zigbee</span><span class="tag">Tailscale</span><span class="tag">Starlink</span><span class="tag">Home Assistant</span></div>
+<div class="card"><h2>Checkpoint: December 5, 2026</h2><p>Platform, authenticated MQTT backhaul, offline delivery, gateway diagnostics and automatic Wi-Fi failover/failback are operational. The Zigbee coordinator is ordered; radio integration and physical camper power validation remain pending. This is a bench-tested transport platform, not yet a completed field deployment.</p></div>
+<h2>Design Context — November 29, 2026</h2>
+<p>The original question was whether camper Zigbee devices could stay visible to the shop Home Assistant installation when the trailer moves beyond the local mesh. The design deliberately uses an independent camper PAN and transports application messages over IP rather than tunneling coordinator serial traffic or attempting to bridge two radio meshes. The refrigerator temperature, interior temperature and door contact remain on the existing shop mesh until migration.</p>
+<pre><code>Camper (radio layer pending)
+  Sensors → USB Zigbee coordinator → Zigbee2MQTT
+                                        ↓
+  Gateway diagnostics ──────────→ Local Mosquitto
+                                        ↓
+                          Persistent MQTT bridge
+                                        ↓
+                    Shop Wi-Fi OR Starlink Mini
+                               Tailscale
+                                        ↓
+                   Shop Mosquitto → Home Assistant</code></pre>
+<p>Related infrastructure: <a href="/side-quests/home-assistant-proxmox-tailscale-migration.html">Home Assistant on Proxmox with Tailscale Site Access</a>. Credentials, SSIDs, addresses, account identifiers and raw network logs are intentionally omitted.</p>
+<h2>December 4 — Platform and Messaging</h2>
+<p>A spare Raspberry Pi 3 Model B Rev 1.2 (1 GB RAM) and 16 GB microSD were repurposed. Debian 13 / Raspberry Pi OS Lite ARM64, native systemd services, Node.js 24.23.0, Zigbee2MQTT 2.14.4 and Mosquitto 2.0.21 were installed. Zigbee2MQTT dependencies installed successfully; the service has not been started. The existing zram configuration was retained. Journal storage was bounded to 100 MB with seven-day retention.</p>
+<p>SSH over Tailscale is the primary management path; Raspberry Pi Connect Lite with user lingering provides a separate remote-shell path, subject to internet availability. No inbound public port forwarding is required. The local MQTT broker listens on loopback, with persistence enabled. A dedicated non-administrator account authenticates the upstream bridge. Broker topic-level least privilege remains a separate hardening task.</p>
+<h3>Bridge configuration pattern</h3>
+<pre><code>max_queued_messages 10000
+max_queued_bytes 10485760
+queue_qos0_messages true
+
+connection camper-to-shop
+address SHOP_TAILSCALE_ADDRESS:1883
+remote_clientid camper-gateway-bridge
+remote_username SERVICE_ACCOUNT
+remote_password REDACTED
+bridge_protocol_version mqttv311
+start_type automatic
+cleansession false
+restart_timeout 5 30
+keepalive_interval 30
+try_private true
+notifications true
+notification_topic gateway_status/camper/bridge
+topic camper/# out 1
+topic zigbee2mqtt_camper/# out 1
+topic homeassistant/# out 1
+topic homeassistant/status in 1</code></pre>
+<p>The bridge configuration file is restricted to root and the broker group. Tailscale protects the transport. The discovery wildcard is intentionally outbound; actual actuator commands and tighter topic ACLs are not yet configured. This is the current bench configuration, not a hardened general-purpose template.</p>
+<h3>Fault injection and correction</h3>
+<p>A temporary nftables output rule rejected only traffic to the upstream MQTT endpoint. SSH and local MQTT remained available. After 65 seconds, five QoS 1 messages with sequence numbers and original timestamps were published locally, two seconds apart. On removing the rule, all five arrived in order at the shop, with no observed loss or duplicate telemetry. This validates short-outage buffering, not indefinite storage or delivery across unexpected power loss.</p>
+<p>The initial bridge availability topic was nested under the forwarded camper telemetry wildcard. Queued historical status messages replayed after recovery, including a stale offline indication after an online indication. Moving notifications to <code>gateway_status/camper/bridge</code>, outside the forwarded namespace, and clearing the old retained topic corrected the configuration. Both brokers subsequently reported retained online state. A complete remote 1 → 0 → 1 retest remains outstanding; the listener was stopped during the retest.</p>
+<h3>Gateway diagnostics</h3>
+<p>A Python script publishes MQTT discovery and diagnostic states using mosquitto_pub; a systemd oneshot service and timer run it automatically. Home Assistant discovered 12 entities: connectivity, CPU temperature, memory, disk, uptime, current and historical undervoltage, historical frequency capping and throttling, raw power flags, SSID and Tailscale IP. The initial run consumed 686 ms CPU time. Discovery is currently repeated with each sample; consolidation, freshness detection and avoiding stale diagnostic replay are deferred.</p>
+<h2>December 5 — Stability and Network Mobility</h2>
+<p>The gateway was intentionally shut down and relocated on December 4, then restarted at 13:23 EST. The following afternoon it had operated for 25 hours 14 minutes, with no failed services or telemetry warnings, and automatically restored MQTT and remote management.</p>
+<div class="table-wrap"><table><thead><tr><th>Metric</th><th>Observed</th></tr></thead><tbody>
+<tr><td>Available RAM</td><td>709 MiB of 904 MiB</td></tr><tr><td>Swap used</td><td>0 MiB</td></tr><tr><td>Disk</td><td>3.7 GB used; 9.9 GB available</td></tr><tr><td>CPU temperature</td><td>47.2 °C</td></tr><tr><td>Power flags</td><td>0x0 since reboot</td></tr><tr><td>Journal</td><td>8.6 MB</td></tr><tr><td>MQTT database</td><td>8.7 KB</td></tr></tbody></table></div>
+<p>Historical frequency capping (0x20000) had appeared during installation, but did not recur after the restart. The cause was not isolated. Diagnostic reporting was reduced from 60 to 300 seconds, matching the intended monitoring cadence. With the existing 23 messages per run, that reduces nominal daily publication from 33,120 to 6,624 messages.</p>
+<h3>Network selection</h3>
+<p>Both Wi-Fi profiles persist: the shop profile via Netplan and the satellite profile via NetworkManager. The Pi 3B uses 2.4 GHz; both networks were visible after a rescan. The shop profile has priority 100 and Starlink priority 50, with autoconnect enabled. NetworkManager handles loss of association. A separate five-minute systemd controller checks for preferred-network recovery because priority alone does not force a switch away from an active secondary connection.</p>
+<p>The controller attempts failback when the preferred signal is at least 50%, checks the shop MQTT TCP endpoint after a transition, restores the previous profile on failed validation and applies a 15-minute cooldown. Two consecutive failed endpoint checks on the primary network can trigger a secondary-network attempt. A broker outage can therefore provoke an unnecessary switch; endpoint reachability is not a full application-health check.</p>
+<p>Controlled transitions used a scheduled rollback to protect remote access. Starlink Mini on the existing Standby subscription successfully carried Tailscale and MQTT traffic, including Home Assistant diagnostic updates. A direct Tailscale peer path was observed at 29–35 ms over satellite versus 3–8 ms locally. These are individual samples, not service-level guarantees.</p>
+<h3>Physical access point outage</h3>
+<p>The shop Wi-Fi access point was physically disabled while the wired shop infrastructure and Starlink remained operational. A temporary systemd monitoring service sampled SSID and TCP endpoint reachability, independently of SSH. Neither Wi-Fi profile was manually activated during the test.</p>
+<div class="table-wrap"><table><thead><tr><th>Time (EST)</th><th>Observation</th></tr></thead><tbody>
+<tr><td>15:11:49</td><td>Last successful primary-network probe</td></tr>
+<tr><td>15:11:54</td><td>First failed MQTT endpoint probe</td></tr>
+<tr><td>15:12:02</td><td>No Wi-Fi association observed</td></tr>
+<tr><td>15:12:18</td><td>Starlink association observed; endpoint still unreachable</td></tr>
+<tr><td>15:13:47</td><td>First successful endpoint probe over Starlink</td></tr>
+<tr><td>15:15:04</td><td>Controller detects restored primary network and initiates failback</td></tr>
+<tr><td>15:15:08</td><td>Primary association established</td></tr>
+<tr><td>15:15:10</td><td>Endpoint validation successful</td></tr></tbody></table></div>
+<p>The first failed probe to first successful probe interval was 113 seconds. Secondary association was first observed 24 seconds after the first failed probe, leaving an 89-second gap before endpoint recovery. DHCP, routing and Tailscale reconvergence were not independently instrumented, so the cause of that gap is unknown. Actual boundaries are subject to sampling and probe timeout. Automatic failback took six seconds from decision to validated endpoint reachability; the exact AP restoration time was not recorded.</p>
+<p>Both transitions completed without reboot or manual gateway intervention. The bridge reported online after each recovery. Delivery of every telemetry message during this physical outage was not independently audited; the earlier isolated MQTT outage established five-of-five delivery.</p>
+<h2>Lessons and Next Checkpoint</h2>
+<ul>
+<li>Keep radio timing local and backhaul application messages, not raw Zigbee serial traffic.</li>
+<li>Separate bridge availability from queued telemetry to prevent stale status replay.</li>
+<li>Association is not equivalent to end-to-end reachability. Physical fault injection exposed a recovery gap that controlled switching did not.</li>
+<li>Freeze the working network configuration pending actual mobile field experience.</li>
+</ul>
+<p>Next: install and identify the ordered SONOFF ZBDongle-E, verify coordinator firmware, configure the independent PAN and Zigbee2MQTT service, then migrate the three sensors. Validate factory USB power, direct battery operation and endurance of the Starlink Mini, extended offline behavior, and telemetry freshness. The Pi remains a bench prototype until these checks pass.</p>
+<p class="muted" style="margin-top:40px;">GitHub: <a href="https://github.com/novovictus">github.com/novovictus</a><br />Contact: <a href="mailto:contact@ninja-neer.net">contact@ninja-neer.net</a></p>
+</div></body></html>
