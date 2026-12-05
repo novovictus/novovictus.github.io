@@ -140,7 +140,6 @@
       <p>Smaller engineering projects, field fixes, and practical infrastructure builds that warrant documentation but not a dedicated repo. These are one-off artifacts, bench notes, hardware hardening passes, and edge-system experiments.</p>
       <p>The intent is to keep the small wins visible without inflating them into full projects: enough context to make the work repeatable, enough measurement to make the result useful, and enough restraint to leave each artifact in its proper weight class.</p>
       <div class="sidequest-links">
-        <div class="sidequest-item"><a href="/side-quests/camper-iot-gateway.html">Camper IoT Gateway</a><span>Mobile MQTT telemetry over Tailscale and Starlink, with offline buffering and measured physical Wi-Fi failover and failback.</span></div>
         <div class="sidequest-item"><a href="/side-quests/nuc-tailscale-exit-node-cooling.html">NUC Tailscale Exit Node Cooling</a><span>Open-air thermal stabilization with measured idle and sustained-load results.</span></div>
         <div class="sidequest-item"><a href="/side-quests/home-assistant-proxmox-tailscale-migration.html">Home Assistant Proxmox Migration</a><span>Two-site HAOS migration with separate Tailscale routing and Zigbee continuity.</span></div>
         <div class="sidequest-item"><a href="/side-quests/power-tool-18650-rebuild.html">Power-Tool 18650 Rebuild</a><span>Work log for cell replacement retaining OEM pack electronics.</span></div>
@@ -148,6 +147,15 @@
         <div class="sidequest-item"><a href="https://github.com/novovictus/novovictus.github.io/blob/main/side-quests/rog-local-inference.md" target="_blank" rel="noopener noreferrer">ROG Local Inference</a><span>Ubuntu and Strata inference experiments on an RTX 3080 laptop, including quantization, NVMe offloading, and benchmark logs.</span></div>
       </div>
       <div><span class="tag">field engineering</span><span class="tag">hardware notes</span><span class="tag">EPROM</span><span class="tag">Home Assistant</span><span class="tag">Proxmox</span><span class="tag">Tailscale</span><span class="tag">edge systems</span></div>
+    </div>
+
+    <div class="card">
+      <h2>Camper IoT Gateway</h2>
+      <p>A portable Raspberry Pi edge gateway for extending Home Assistant telemetry beyond local Zigbee coverage, with an independent camper mesh, persistent MQTT backhaul over Tailscale, Starlink connectivity, offline buffering, and automatic Wi-Fi failover and failback. Platform and transport validated; Zigbee integration in progress.</p>
+      <div class="links">
+        <a href="/side-quests/camper-iot-gateway.html">Engineering Log</a>
+      </div>
+      <div><span class="tag">Raspberry Pi</span><span class="tag">Home Assistant</span><span class="tag">Zigbee</span><span class="tag">MQTT</span><span class="tag">Tailscale</span><span class="tag">Starlink</span><span class="tag">edge systems</span></div>
     </div>
 
     <p class="quote"><a href="https://www.youtube.com/watch?v=2WFFhicVeXI&amp;t=600s" target="_blank" rel="noopener noreferrer">“The difference between screwing around and science is writing it down.”</a></p>
