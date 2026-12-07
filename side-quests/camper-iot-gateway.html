@@ -208,5 +208,69 @@ topic homeassistant/status in 1</code></pre>
 <li>Freeze the working network configuration pending actual mobile field experience.</li>
 </ul>
 <p>Next: install and identify the ordered SONOFF ZBDongle-E, verify coordinator firmware, configure the independent PAN and Zigbee2MQTT service, then migrate the three sensors. Validate factory USB power, direct battery operation and endurance of the Starlink Mini, extended offline behavior, and telemetry freshness. The Pi remains a bench prototype until these checks pass.</p>
+<h2>December 7 — Coordinator Integration and Camper Deployment</h2>
+<div class="card"><h3>Deployment checkpoint</h3><p>The independent Zigbee network is operational inside the camper. All three sensors are paired, reporting through the local broker and discovered in shop Home Assistant. The notification automation and both dashboards have been updated to use the MQTT entities. The original ZHA registrations remain intact for history and rollback. Sustained power and disconnected sensor-delivery testing remain open.</p></div>
+<h3>Hardware acceptance and power correction</h3>
+<p>The SONOFF ZBDongle-E arrived and was recognized as a Zigbee 3.0 USB Dongle Plus V2 with a Silicon Labs CP210x UART bridge. Linux exposed ttyUSB0 and a persistent serial-by-ID path; the existing service account already belonged to dialout. No driver installation was necessary.</p>
+<p>The first hardware check returned throttled=0x50000, indicating historical undervoltage and throttling, with neither condition active at the time of inspection. The temporary bench power supply was replaced with a 5 V / 3 A unit after a clean shutdown. The next boot reported 0x0, 49.4 °C and no failed services. The earlier flags do not establish when the voltage event occurred or conclusively identify its cause.</p>
+<h3>RF channel selection</h3>
+<p>A Wi-Fi survey at the camper gateway showed the primary shop access point on channel 4 and the satellite access point on channel 1, both with strong signals. Nearby networks on channels 8 and 11 were substantially weaker. The production ZHA network was confirmed on channel 15 (2425 MHz), with a TI ZNP coordinator passed through to the existing HAOS VM. Changing that established mesh or the shop Wi-Fi was outside the scope of this deployment.</p>
+<p>The camper network was assigned channel 25 (2475 MHz), providing 50 MHz of center-frequency separation from the shop Zigbee network. This choice reflects the observed RF environment, not an instrumented channel-utilization or interference measurement. Both Wi-Fi networks retain automatic channel selection.</p>
+<h3>Independent network formation</h3>
+<p>Initial interactive startup succeeded without flashing the coordinator. Zigbee2MQTT 2.14.4 / zigbee-herdsman 11.3.0 negotiated EZSP protocol 13 with the factory EmberZNet 7.4.4 GA firmware, formed a new network and wrote a coordinator backup. PAN identifiers and the encryption key were independently generated. The radio reported 5 dBm transmit power.</p>
+<pre><code>mqtt:
+  base_topic: zigbee2mqtt_camper
+  server: mqtt://127.0.0.1:1883
+serial:
+  port: /dev/serial/by-id/REDACTED
+  adapter: ember
+  baudrate: 115200
+  rtscts: false
+advanced:
+  channel: 25
+  network_key: GENERATE
+  pan_id: GENERATE
+  ext_pan_id: GENERATE
+homeassistant:
+  enabled: true
+frontend:
+  enabled: true
+  host: 127.0.0.1
+  port: 8080</code></pre>
+<p>This is the initial provisioning pattern; the generated network state and coordinator backup must be retained, not regenerated on each boot. The frontend is bound to loopback and accessed using SSH port forwarding. Network keys, coordinator identifiers and device IEEE addresses are omitted.</p>
+<p>A native systemd service runs Node directly as the non-root gateway account with dialout access, restrictive file creation permissions and restart-on-failure. Its required dependency is the local Mosquitto service, not Tailscale or upstream internet access. The first service startup resumed the existing PAN and confirmed local MQTT connectivity. Shop Home Assistant discovered the Zigbee2MQTT bridge through the existing outbound discovery path. Remote management commands exposed by discovery are not forwarded by the current bridge; management remains local through the tunneled frontend or local MQTT.</p>
+<h3>Physical installation and factory USB power</h3>
+<p>The gateway was cleanly shut down, moved into the camper and connected to its factory USB outlet with the coordinator attached. The owner verified that the outlet operates independently of mains power. No separate UPS or external DC converter was needed for the initial deployment. Exact wiring, available current margin and battery endurance remain unmeasured.</p>
+<p>After boot, Mosquitto, Zigbee2MQTT and Tailscale were active, no services had failed, the established Zigbee network resumed, primary Wi-Fi associated and the MQTT bridge reported online. A local Tailscale peer probe measured 3 ms. Zigbee2MQTT logged a second local MQTT connection during startup; it recovered automatically. Journal timestamps and reported uptime differed, so precise boot timings were not inferred.</p>
+<div class="table-wrap"><table><thead><tr><th>Metric</th><th>Bench, service running</th><th>Camper, initial boot</th><th>Camper, 29 min uptime</th></tr></thead><tbody>
+<tr><td>Available RAM</td><td>650 MiB</td><td>656 MiB</td><td>617 MiB</td></tr>
+<tr><td>Swap used</td><td>0</td><td>0</td><td>0</td></tr>
+<tr><td>CPU temperature</td><td>Not sampled</td><td>45.1 °C</td><td>47.8 °C</td></tr>
+<tr><td>Power flags</td><td>0x0</td><td>0x0</td><td>0x0</td></tr>
+<tr><td>One-minute load average</td><td>Not sampled</td><td>0.25</td><td>0.17</td></tr>
+</tbody></table></div>
+<p>All three sensors were operational by the final sample. Approximately 68% of the 904 MiB visible RAM remained available, with no swap usage. These observations support initial factory USB acceptance, not a long-duration qualification.</p>
+<h3>Sensor migration and radio observations</h3>
+<p>All three devices joined the new PAN, completed their interviews and were recognized as supported end devices. Permit Join expired automatically. Friendly names were assigned using the local Zigbee2MQTT rename API. No firmware updates were applied.</p>
+<div class="table-wrap"><table><thead><tr><th>Device</th><th>Model</th><th>Observed payload</th><th>Battery</th><th>Link quality</th></tr></thead><tbody>
+<tr><td>Interior thermometer</td><td>Third Reality 3RTHS24BZ</td><td>17.5–17.6 °C; 41–42% RH</td><td>88.5%</td><td>255</td></tr>
+<tr><td>Refrigerator thermometer</td><td>SONOFF SNZB-02LD</td><td>4.8–5.0 °C</td><td>100%</td><td>255</td></tr>
+<tr><td>Door contact</td><td>SONOFF SNZB-04PR2</td><td>Open and closed; 2700 mV; no tamper or low-battery flag</td><td>79%</td><td>240–248</td></tr>
+</tbody></table></div>
+<p>Local MQTT subscription confirmed live readings and both door transitions. Shop Home Assistant discovered all three MQTT devices and showed matching battery percentages. Link quality is an implementation-dependent indicator, not a calibrated RF power measurement; the initial readings do not suggest a need for repeaters. A refrigerator firmware update was offered but deferred to avoid mixing migration and firmware changes.</p>
+<h3>Home Assistant cutover and history preservation</h3>
+<p>The original ZHA devices were deliberately not removed before pairing. A sensor cannot participate in both PANs simultaneously, but retaining its former device registration provides a useful rollback reference. Returning it to ZHA would require physically re-pairing it and checking that the original entities resume reporting.</p>
+<p>Backups were used to inventory existing entity references and prepare replacements for the notification automation and two dashboards. The decision was to retain the stale ZHA entities and their separate historical records, rather than rename them, merge recorder statistics or reuse their identifiers. The live MQTT entities retain their newly assigned registry IDs. This avoids recorder manipulation and preserves the original history at the cost of discontinuous history across the integration boundary.</p>
+<p>The existing Shop and Camper Phone Alerts automation was updated in three places: the refrigerator freeze trigger, the activity trigger for the camper door, and the alert-rearm sensor list. The 33 °F threshold, existing vacancy logic, suppression behavior and notification destination were retained. The camper dashboard received nine reference substitutions and the shop dashboard two. The operator confirmed all three configurations were saved. Actual notification firing and rearm behavior after cutover have not yet been independently tested.</p>
+<h3>Current boundaries and next checkpoint</h3>
+<ul>
+<li>Validate refrigerator freeze and door notification behavior with the replacement MQTT entities.</li>
+<li>Exercise real Zigbee sensor events during an upstream outage, then verify their delivery and ordering on recovery. Earlier five-message synthetic testing does not establish this for live sensor traffic.</li>
+<li>Complete remote bridge availability 1 → 0 → 1 validation and add stale-data / gateway connectivity alerting.</li>
+<li>Monitor factory USB power flags over sustained operation and verify shore-power transitions without reboot; measure battery endurance.</li>
+<li>Validate Starlink Mini directly from camper battery power and actual mobile deployment conditions.</li>
+<li>Defer dashboard redesign, link-quality visualization, firmware upgrades and telemetry optimization until the operational baseline is established.</li>
+</ul>
+<p>The gateway has moved from a bench transport prototype to an installed, functioning sensor gateway. This checkpoint records successful integration without claiming complete outage resilience or long-term electrical qualification.</p>
 <p class="muted" style="margin-top:40px;">GitHub: <a href="https://github.com/novovictus">github.com/novovictus</a><br />Contact: <a href="mailto:contact@ninja-neer.net">contact@ninja-neer.net</a></p>
 </div></body></html>
