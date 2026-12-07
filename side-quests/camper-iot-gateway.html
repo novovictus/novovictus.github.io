@@ -272,5 +272,39 @@ frontend:
 <li>Defer dashboard redesign, link-quality visualization, firmware upgrades and telemetry optimization until the operational baseline is established.</li>
 </ul>
 <p>The gateway has moved from a bench transport prototype to an installed, functioning sensor gateway. This checkpoint records successful integration without claiming complete outage resilience or long-term electrical qualification.</p>
+<h2>December 7 — Installed Network Mobility Qualification</h2>
+<p>Following sensor migration and Home Assistant cutover, the Starlink Mini was placed approximately 10 feet from the camper. Two physical primary-access-point outage exercises were conducted with the gateway operating from the camper's factory USB outlet and the shop's wired infrastructure remaining available.</p>
+<h3>First field exercise: signal threshold correction</h3>
+<p>Automatic failover to Starlink succeeded. The gateway continued collecting local Zigbee readings, including both door states. However, after restoration of the primary access point, the network preference controller observed primary signal strengths of 49% at 13:56:03 and 44% at 14:01:13, below the original 50% failback threshold. Remaining on Starlink was therefore consistent with the controller design, rather than a timer failure.</p>
+<p>The shared minimum signal threshold was reduced from 50% to 30% in the network controller, with syntax validation before execution. The existing 300-second evaluation interval, two-failure primary endpoint criterion, 900-second failed-transition cooldown, endpoint validation and rollback behavior were retained. The threshold applies to both preferred-network recovery and controller-initiated secondary-network attempts. NetworkManager profiles and the production radio infrastructure were not changed.</p>
+<p>At 14:04:44 the controller was manually invoked without directly activating a Wi-Fi profile. At 14:04:50 it detected the primary network at 45%, initiated failback, established association at 14:04:54 and validated the endpoint at 14:04:55. This five-second transition demonstrated successful recovery below the previous threshold. Tailscale peer latency measured 55 ms on satellite and 3 ms after returning to the primary network. At 59 minutes of gateway uptime, CPU temperature was 47.2 °C, available RAM 619 MiB, swap unused and power flags 0x0.</p>
+<p>The first exercise lacked an independent network timeline, so its exact failover duration and correspondence between sensor events and upstream interruption cannot be established. Local sensor capture was successful, but remote delivery of every buffered message was not audited. Temporary monitoring services were stopped, all five production services/timers reported active, no failed systemd units were listed and no residual fault-injection firewall table remained.</p>
+<h3>Second field exercise: fully unattended recovery</h3>
+<p>A transient systemd monitoring service independently sampled Wi-Fi association, TCP reachability to the shop MQTT endpoint and Pi power flags. Baseline collection was verified before physically disabling the primary access point. The nominal sampling delay was five seconds, with a three-second TCP probe timeout, so failed samples were approximately eight seconds apart. No manual network activation or controller invocation was performed during this exercise.</p>
+<div class="table-wrap"><table><thead><tr><th>Time (EST)</th><th>Observation</th></tr></thead><tbody>
+<tr><td>14:09:38</td><td>Monitoring baseline: primary Wi-Fi, endpoint reachable</td></tr>
+<tr><td>14:10:03</td><td>Last successful primary-network probe</td></tr>
+<tr><td>14:10:11</td><td>First failed endpoint probe</td></tr>
+<tr><td>14:10:19</td><td>No Wi-Fi association observed</td></tr>
+<tr><td>14:11:23</td><td>Starlink association observed; endpoint unreachable</td></tr>
+<tr><td>14:13:37</td><td>First successful endpoint probe over Starlink</td></tr>
+<tr><td>14:14:58</td><td>Scheduled network controller execution begins</td></tr>
+<tr><td>14:15:04</td><td>Primary signal 52%; controller initiates failback</td></tr>
+<tr><td>14:15:16</td><td>Primary connection activated</td></tr>
+<tr><td>14:15:17</td><td>Endpoint validation successful</td></tr>
+<tr><td>14:20:41</td><td>Final recorded probe: primary Wi-Fi and endpoint reachable</td></tr>
+</tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Measured interval</th><th>December 5 bench</th><th>December 7 installed</th></tr></thead><tbody>
+<tr><td>First failed probe to secondary association</td><td>24 s</td><td>72 s</td></tr>
+<tr><td>Secondary association to endpoint recovery</td><td>89 s</td><td>134 s</td></tr>
+<tr><td>First failed probe to endpoint recovery</td><td>113 s</td><td>206 s</td></tr>
+<tr><td>Failback decision to validated endpoint</td><td>6 s</td><td>13 s</td></tr>
+</tbody></table></div>
+<p>The installed failover interval was 93 seconds longer than the bench exercise (approximately 82%). Both association and post-association recovery contributed to the difference. These are sampled intervals rather than exact outage boundaries; DHCP, routing, satellite transport and Tailscale reconvergence were not separately instrumented. The precise time at which the primary access point was restored was not recorded, so the 13-second figure measures the controller's transition, not total restoration-to-failback time.</p>
+<p>The automatic failback occurred at 52%, which would also have satisfied the original threshold. The earlier manually initiated controller exercise at 45% independently demonstrated the effect of the revised threshold. Together the tests establish controller behavior at weaker signal and scheduled unattended recovery, without implying that unattended failback below 50% was directly observed.</p>
+<h3>Final acceptance and disposition</h3>
+<p>The bridge reported online (1) over Starlink and after return to the primary network. Tailscale peer latency measured 36 ms over satellite and 8 ms at final primary-network verification. The final monitoring samples showed sustained primary connectivity for more than five minutes after failback. Power flags remained 0x0 at all recorded samples and final verification; no gateway reboot or failed systemd units were observed. The temporary network validation service was stopped.</p>
+<div class="card"><h3>Unattended network mobility: PASS</h3><p>Automatic secondary association, upstream TCP recovery, timer-initiated primary failback and sustained post-transition connectivity were demonstrated on the installed gateway without manual gateway intervention. The network configuration is frozen at the revised 30% minimum signal threshold pending operational experience. Primary and secondary Wi-Fi priorities remain 100 and 50; network evaluation and telemetry reporting remain at 300 seconds, cooldown at 900 seconds, and camper Zigbee channel at 25.</p></div>
+<p>This is network mobility qualification, not a lossless MQTT delivery or long-duration electrical qualification. The remaining work is sustained factory USB operation, gateway disconnection and stale-data alerting, Starlink direct battery operation, actual sensor-message delivery under complete upstream isolation, and remote availability transition validation. Dashboard redesign remains deferred. No additional network fault injection is planned at this checkpoint.</p>
 <p class="muted" style="margin-top:40px;">GitHub: <a href="https://github.com/novovictus">github.com/novovictus</a><br />Contact: <a href="mailto:contact@ninja-neer.net">contact@ninja-neer.net</a></p>
 </div></body></html>
