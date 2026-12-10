@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Doomsday Pi | novovictus</title>
+  <meta name="description" content="Engineering log for a push-to-talk voice terminal with local inference and offline Wikipedia." />
+  <link rel="canonical" href="https://ninja-neer.net/side-quests/doomsday-pi.html" />
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, sans-serif;
+      background: #0f1115;
+      color: #e6e8ee;
+    }
+
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 40px 20px;
+    }
+
+    h1 {
+      font-size: 2.5rem;
+      margin-bottom: 10px;
+    }
+
+    h2 {
+      margin-top: 32px;
+      margin-bottom: 8px;
+    }
+
+    h3 {
+      margin-top: 22px;
+      margin-bottom: 6px;
+      color: #e6e8ee;
+    }
+
+    p, li {
+      color: #a7adbb;
+      line-height: 1.55;
+    }
+
+    a {
+      color: #78a6ff;
+      font-weight: bold;
+      text-decoration: none;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .card {
+      border: 1px solid #2a2f3a;
+      border-radius: 12px;
+      padding: 20px;
+      margin-top: 20px;
+      background: #171a21;
+    }
+
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0;
+      margin-top: 12px;
+    }
+
+    .links a {
+      display: inline-block;
+      margin-right: 14px;
+    }
+
+    .links a + a {
+      border-left: 2px solid #5f6b82;
+      padding-left: 14px;
+    }
+
+    .tag {
+      display: inline-block;
+      margin-top: 10px;
+      margin-right: 6px;
+      padding: 4px 8px;
+      border: 1px solid #2a2f3a;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      color: #a7adbb;
+    }
+
+    .split {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+      margin-top: 16px;
+    }
+
+    .box {
+      border: 1px solid #2a2f3a;
+      border-radius: 10px;
+      padding: 14px;
+      background: #11141a;
+    }
+
+    .box h3 {
+      margin-top: 0;
+    }
+
+    pre {
+      border: 1px solid #2a2f3a;
+      border-radius: 10px;
+      padding: 14px;
+      overflow-x: auto;
+      background: #11141a;
+      color: #e6e8ee;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92rem;
+    }
+
+    .muted {
+      color: #777;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+<main class="container">
+  <p class="muted"><a href="/">← Back to novovictus</a></p>
+  <h1>Doomsday Pi</h1>
+  <p>A deadpan bunker voice terminal built as a hands-on demo. Hold the button to talk, then release it to hear a short answer. Speech recognition, Wikipedia retrieval, inference and speech synthesis all run on the device.</p>
+  <div><span class="tag">offline inference</span><span class="tag">push to talk</span><span class="tag">Kiwix</span><span class="tag">systemd</span></div>
+
+  <h2><time datetime="2026-12-07">December 7, 2026</time> · Local voice pipeline</h2>
+  <p>Whisper.cpp transcribed microphone audio, Ollama generated the reply and Piper synthesized it. The boot service warmed the model before showing READY. A recall test confirmed that a follow-up could refer back to the user's earlier description when the application sent the conversation history.</p>
+
+  <h2><time datetime="2026-12-09">December 9, 2026</time> · Offline reference lookup</h2>
+  <p>Added a local Wikipedia search between transcription and inference. The pipeline sends up to two short excerpts with the question and caps spoken replies at 32 words. One logged search returned an article on soap alongside a disambiguation page for “Woods.” That result captures the tradeoff: the lookup can surface useful background and odd tangents in the same turn.</p>
+
+  <h2><time datetime="2026-12-10">December 10, 2026</time> · Push to talk at boot</h2>
+  <p>A momentary GPIO button now drives recording. Holding it captures audio, and release starts transcription, lookup and playback. The listener starts under systemd, warms the model, plays a spoken introduction and waits for the button. Setting a writable working directory fixed the GPIO initialization failure seen during automatic startup.</p>
+  <p>The USB audio mixer came back at 40% after reboot. Playback now sets the mixer level explicitly and adds a short cue before the speech. The bench run confirmed speech playback and a completed Wikipedia lookup. The character display has software support in place and is awaiting a hardware check.</p>
+
+  <h3>Diagnostic retention</h3>
+  <p>Each turn can leave microphone audio, a transcript, lookup excerpts, the reply and playback files. The cleanup service is configured to run once, approximately three minutes after boot. It keeps up to 200 turn folders for up to 14 days and rotates the event log at 5 MiB. Cleanup skips a turn in progress, and selected captures can be copied out for longer-term reference.</p>
+  <p>The dry run found 31 turn folders and flagged none for removal. The service and timer are installed. The first scheduled cleanup run is pending verification.</p>
+</main>
+</body>
+</html>
