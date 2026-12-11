@@ -125,6 +125,12 @@
       font-size: 0.9rem;
     }
 
+    .model-matrix { overflow-x: auto; margin: 18px 0; }
+    .model-matrix table { width: 100%; min-width: 580px; border-collapse: collapse; font-size: 0.9rem; }
+    .model-matrix caption { text-align: left; padding-bottom: 8px; }
+    .model-matrix th, .model-matrix td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid #2a2e39; }
+    .model-matrix thead th { background-color: #171a22; }
+
     figure { margin: 20px 0; }
     figure img { display: block; max-width: 100%; max-height: 720px; width: auto; height: auto; border-radius: 10px; }
     figcaption { margin-top: 8px; color: #a7adbb; font-size: 0.9rem; }
@@ -134,7 +140,8 @@
 <main class="container">
   <p class="muted"><a href="/">← Back to novovictus</a></p>
   <h1>Doomsday Pi</h1>
-  <p>A deadpan bunker voice terminal built as a hands-on demo. Hold the button to talk, then release it to hear a short answer. Speech recognition, Wikipedia retrieval, inference and speech synthesis all run on the device.</p>
+  <p>On December 7, after getting the camper gateway running, I rediscovered an 8 GB Raspberry Pi 5 and wanted something to show at the next 2600 meetup. The joke was a doomsday AI that contained “the culmination of all human knowledge.” The first sketch had separate <strong>Ask</strong> and <strong>Look it up</strong> controls.</p>
+  <p>It evolved into a parts-bin handheld assembled from components I pulled from around the shop. Hold the button to dictate a question, then release it for a short spoken reply. The LCD shows status. Scrolling replies were part of the original idea and did not make it into the finished build. Speech recognition, Wikipedia retrieval, inference, and speech synthesis all run on the device.</p>
   <div><span class="tag">offline inference</span><span class="tag">push to talk</span><span class="tag">Kiwix</span><span class="tag">systemd</span></div>
 
   <nav class="links" aria-label="Engineering log sections">
@@ -148,27 +155,53 @@
   </nav>
 
   <h2 id="platform">December 7 · Selecting and bringing up the platform</h2>
-  <p>The starting idea was a portable terminal with local dictation, spoken replies, and a small display. An available 8 GiB Raspberry Pi had room for quantized models and the voice tools, so it became the main bench system. A spare Pi 400 was available as a fallback. The first build used a 128 GB A2 microSD card and 64-bit Raspberry Pi OS. The initial checks showed 7.9 GiB of RAM, about 111 GiB free on the root filesystem, and no reported throttling. Battery operation was part of the design and remained a separate bench check.</p>
+  <p>The 8 GB Pi 5 had room for the quantized models and the voice tools, so it became the main bench system. A spare Pi 400 was available as a fallback. The first build used a 128 GB A2 microSD card and 64-bit Raspberry Pi OS. The initial checks showed 7.9 GiB of RAM, about 111 GiB free on the root filesystem, and no reported throttling. Battery operation was part of the design and remained a separate bench check.</p>
   <p>SSH handled setup. Tailscale added remote access and was verified again after reboot. The desktop was installed during bring-up, but the demo moved to a console boot. Changing the default target to <code>multi-user.target</code> left LightDM inactive while SSH, Tailscale, and Ollama came up automatically. The desktop remains available for manual use.</p>
 
   <h3>Microphone, transcription, and initial playback</h3>
   <p>ALSA enumerated the USB microphone and two HDMI outputs. The first HDMI device played through the monitor speaker, while opening the second returned an error. A five-second recording window with a five-second lead-in made it possible to run a test over SSH and walk to the microphone. A music test returned <code>[BLANK_AUDIO]</code>. Spoken dictation produced the expected text file, and Whisper.cpp with the English tiny model took about two seconds to process that five-second clip.</p>
 
   <h3>Inference runtime and model choice</h3>
-  <p>A locally compiled llama.cpp server provided the first working chat endpoint. One short 1.5B reply measured 10.2 tokens per second. The native ARM64 Ollama installation then produced roughly 11.6–11.7 tokens per second on warm Qwen2.5 1.5B runs, with warm request times around 1.3–1.7 seconds. Its first request took 14.5 seconds including load. These runs were a practical comparison with short, variable outputs. Ollama became the runtime for its measured speed and service integration.</p>
+  <p>A locally compiled llama.cpp server provided the first working chat endpoint. The same saved Whisper transcript was used to compare it with native ARM64 Ollama on the 1.5B model. Ollama became the runtime based on those short bench runs and its service integration. The comparison addressed this build’s runtime choice.</p>
+
+  <div class="model-matrix">
+    <table>
+      <caption>Models and configurations tested on the Pi 5</caption>
+      <thead>
+        <tr><th scope="col">Model</th><th scope="col">Configuration</th><th scope="col">Observed result</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">Qwen2.5 1.5B Instruct Q4_K_M</th>
+          <td>Ollama with 4 threads, 2,048 context tokens, a 48-token output cap, and temperature 0.2. About 1.3 GB loaded.</td>
+          <td>On the same saved transcript, one locally compiled llama.cpp run generated at <strong>10.16 tok/s</strong>. Three warm native ARM64 Ollama runs had a median of <strong>11.67 tok/s</strong>. The first Ollama request took 14.50 s, and warm requests took 1.29–1.65 s.</td>
+        </tr>
+        <tr>
+          <th scope="row">Qwen2.5 3B Instruct Q4_K_M</th>
+          <td>2,048 context tokens and about 2.3 GB loaded. The snapshot showed 5.3 GiB available and no swap in use. The recall test used temperature 0.</td>
+          <td>With history, recall got <strong>4/4 supplies and 3/3 unavailable services</strong>. Without history, it correctly said it had not been told. In a separate test using the same transcript, full history hit the 512-token output cap and a concise retry hit 256. Both stopped below the 2,048-token context limit. A fresh-history request with the 512-token cap stopped at 124 tokens and still gave unreliable advice.</td>
+        </tr>
+        <tr>
+          <th scope="row">Bella Bartender Heretic 3B Q4_K_M</th>
+          <td>2,048 context tokens and about 2.7 GB loaded. The spoken cap grew from 16 to 32 words. The separate final generation cap was 72 tokens.</td>
+          <td>Chosen for its voice and personality in the demo. The choice was based on delivery and character.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
   <p>Cleanup removed a 363 MiB llama.cpp checkout, a roughly 1.1 GiB duplicate model cache, and 34 build-related packages after an APT dry run. The existing Whisper binary and Ollama both passed smoke tests afterward. This avoided reflashing the working system.</p>
 
   <h2 id="voice">December 7–8 · Voice tests, conversation state, and boot timing</h2>
   <p>Piper ran locally in a virtual environment. The initial voice was Lessac, followed by Ryan for the bunker demo. The remote test loop generated the input audio on the Pi, fed that file to Whisper, sent the transcript to Ollama, and used Piper again for the answer. Only the resulting WAV needed to come back to the Surface for listening. This kept the remote tests usable over a phone hotspot. The playback transfer also exposed a PowerShell ordering issue and a local file copy failure during iteration.</p>
   <p>An early radio-dispatch prompt hit its token limit mid-sentence. The useful-output test then switched to a two-turn campsite scenario, with the situation and question spoken separately. The 1.5B model gave an incorrect soap answer and suggested shopping despite the stated outage. The 3B model better identified the ingredients and recalled the equipment and unavailable services when prior turns were supplied. A control request without that history correctly said the equipment had never been mentioned. The application therefore owns conversation state and sends the relevant messages with each request.</p>
-  <p>Long answers were the main latency problem. In one 3B run, generation produced 318 tokens in 58.8 seconds, about 5.4 tokens per second, while the whole turn took 76.1 seconds and the reply WAV took 10.1 seconds to synthesize. The Pi reported 52.7 °C and no throttling after that test. Another turn timed out, and both attempts in a later retry hit their generation caps, even with a larger HTTP timeout. Replaying the same transcript with a fresh conversation finished at 124 output tokens. The campsite tests continued to expose confident factual errors, including after a user correction. That made a better case for adding references and keeping speech short than for pursuing a general-purpose survival assistant.</p>
+  <p>Long answers were the main latency problem. In one 3B run, generation produced 318 tokens in 58.8 seconds, about 5.4 tokens per second, while the whole turn took 76.1 seconds and the reply WAV took 10.1 seconds to synthesize. The Pi reported 52.7 °C and no throttling after that test. Another turn timed out, and a larger HTTP timeout let the later attempts run to the generation caps shown in the matrix. Applying the recalled campsite constraints was its own test, and replies continued to contain confident factual errors, including after a user correction. That made a better case for adding references and keeping speech short than for pursuing a general-purpose survival assistant.</p>
   <p>The first boot service warmed the 3B model, logged the display states, and pointed each manual turn at an on-disk conversation. A cold run took 27.8 seconds from the warm-up request to completion, including 23.2 seconds of model load, and reached READY about 45 seconds after boot. The first logged warm turn took 35.8 seconds from simulated input to WAV, including 3.0 seconds to synthesize the input, 3.7 to transcribe it, 25.4 for the model, and 3.7 to synthesize the reply. The runner stayed resident, and JSONL events tied stage timings to a boot ID and turn ID. A later 3B snapshot showed a 2.3 GB runner, 5.3 GiB of available RAM, and zero swap use.</p>
   <p>The startup flow also exposed a failure mode: after the editable system prompt was shortened for plain speech, the startup reply ran into its token cap and systemd marked the service failed. After the script was corrected, warm startup reached READY again in about two seconds. The demo prompt settled on a post-collapse exercise, an editable theme, grounded real-world answers, and short verbal replies.</p>
 
   <h2 id="retrieval">December 8–10 · Offline Wikipedia and shorter replies</h2>
   <p>The offline Wikipedia test used a no-picture English ZIM with a full-text index. The first runs revealed a libzim API mismatch in both full-text search and suggestions. The script fell back to article-title matches until the API calls were corrected. CLI status strings came from the wrapper and were translated to English. The archive and excerpts were already English.</p>
-  <p>Model-planned searches took extra time and could drift toward loosely related articles. A natural spoken query with heuristic search surfaced a song title and an article about washing out the mouth with soap. Another run returned relevant material, but the answer still took over two minutes and introduced an unsupported recipe. The standalone topic chat also hit a planner HTTP 404 and fell back to unsuitable sources. These tests separated three issues: finding the right articles, selecting relevant passages, and keeping the final answer within the evidence.</p>
-  <p>The demo kept Wikipedia in the live turn after Whisper, with a fast heuristic lookup, up to two excerpts, and a cap of 1,000 characters per excerpt. The initial five-second timeout cut off a microphone turn, so it was raised to 12 seconds. Subsequent logs showed 3.6- and 9.3-second successful lookups. A soap prompt retrieved <em>Soap</em> and <em>Woods</em>. A button-test prompt retrieved <em>Pushing Buttons</em> and <em>Push-button</em>. Article names and excerpts remain available in the turn log for diagnosing those tangents.</p>
+  <p>A precise question about historical alkali sources retrieved <em>Soap</em> and <em>Alkali</em> and returned an answer supported by the excerpts. A natural spoken question gave the heuristic search a harder job and surfaced a song title and an irrelevant article about washing out the mouth with soap. Another run found <em>Soap</em> and <em>Castile soap</em>, took over two minutes, and still invented a recipe. Model-planned searches added latency and could drift toward loosely related articles. The standalone topic chat also hit a planner HTTP 404 and fell back to unsuitable sources. The three outcomes showed that source retrieval and answer fidelity had to be checked separately.</p>
+  <p>I wanted to ask questions out loud in natural language. The demo kept Wikipedia inline after Whisper and used a heuristic lookup without a second model call to plan the search. It supplies up to two excerpts of 1,000 characters each. An initial 5-second timeout interrupted a microphone lookup, so it was raised to 12 seconds. When lookup times out, the model can still answer without Wikipedia excerpts. Subsequent logs showed 3.6- and 9.3-second successful lookups. A soap prompt retrieved <em>Soap</em> and <em>Woods</em>. A button-test prompt retrieved <em>Pushing Buttons</em> and <em>Push-button</em>. Article names and excerpts remain available in the turn log for diagnosing those tangents.</p>
   <p>The demo moved from Qwen2.5 3B to the Bella Bartender Heretic 3B Q4 model for a more playful voice. The speech cap went from 16 to 32 words with a 72-token generation budget. Tests exposed a model reply that repeated an entire passage, a raw model delimiter that reached the speaker, and a “user Spoken question” prefix that included an invented question. The fixes strip delimiter text, collapse exact repeats, remove the prompt wrapper that encouraged the spoken label, and filter the labeled prefix before Piper.</p>
 
   <h2 id="controls">December 9–10 · From remote mic tests to a physical control</h2>
@@ -177,7 +210,7 @@
   <p>The systemd listener then became the default at boot. Its first automatic runs looped because GPIO initialization failed under the service. Setting the working directory to the writable application directory cleared that failure. A subsequent boot-listener test captured speech, performed a lookup, played the answer, and returned to READY. The startup flow now plays a short spoken introduction before arming the button. Restarting the demo unit disrupted an SSH terminal during testing, so later checks used normal reboots.</p>
 
   <h3>Character display</h3>
-  <p>The LCD initially showed rows of blocks. The kit diagram showed a direct I²C connection, but the separate measurements showed 3.3 V on the Pi side and 5 V on the powered display's SDA and SCL. The build chose a bidirectional level shifter and kept the data lines disconnected pending that part. I²C was enabled, the device node and permissions were checked, and the display driver was wired into the same status function that reports to the console. The hook tries the two common backpack addresses. The first hardware test is recorded in the December 11 entry.</p>
+  <p>The LCD initially showed rows of blocks. With the data lines disconnected, I measured 3.3 V on the Pi side and 5 V on the powered LCD backpack’s SDA and SCL. The build chose a bidirectional level shifter and kept the data lines disconnected pending that part. I²C was enabled, the device node and permissions were checked, and the display driver was wired into the same status function that reports to the console. The hook tries the two common backpack addresses. The first hardware test is recorded in the December 11 entry.</p>
 
   <h2 id="audio">December 10 · Audible playback and startup speech</h2>
   <p>Playback moved from HDMI to the USB audio dongle and a powered speaker. A mixer sweep and replay tests picked full PCM volume. A reboot inspection found that the dongle had returned to 40%, so the pipeline now sets PCM playback to 100% immediately before <code>aplay</code>. The mixer was verified at 100% after a subsequent boot and playback test.</p>
@@ -204,7 +237,7 @@
   <h3>Boot and speech fixes</h3>
   <p>Ollama’s HTTP endpoint answered before its model runner was ready. On one cold boot, the runner timed out during the first warm-up request and returned HTTP 500. Startup now retries one HTTP 500 after five seconds. On an Anker boot, the first warm-up returned HTTP 500 at 37.0 seconds. The retry succeeded at 79.7 seconds, the first undervoltage warning appeared at 82.8 seconds, and the listener reached <code>READY</code> at 88.5 seconds with zero systemd restarts. That sequence provides no evidence that undervoltage caused the initial 500. The LCD bring-up turn also exposed a new speech artifact where Bella prefixed the reply with the role label <code>user</code> and echoed the transcript. The speech filter now removes that prefix when the text matches the transcript. Playback verification of that specific filter remains open.</p>
 
-  <p>A push-to-talk test correctly transcribed “Why do crows mob owls?”, played the reply, and returned to <code>READY</code>. The model supplied an unsupported explanation that crows were attracted to the owls’ nests. The full voice interaction worked, while the explanation itself failed the factual check.</p>
+  <p>A push-to-talk test correctly transcribed a question about why crows mob owls, played the reply, and returned to <code>READY</code>. The model supplied an unsupported explanation that crows were attracted to the owls’ nests. The full voice interaction worked, while the explanation itself failed the factual check.</p>
 
   <h3>AC brick, Anker, and DeWalt</h3>
   <p>The Anker and both DeWalt packs (4 Ah and 5 Ah PowerStack) completed full voice turns and logged undervoltage and throttling during their test boots. The two DeWalt packs reached <code>READY</code> in about 70.6 seconds, and both dipped during inference. Their raw chat latencies differed by 10.14 seconds, of which 9.46 seconds came from prompt processing. The prompts contained different amounts of context, so that comparison could not isolate the effect of the power supply.</p>
