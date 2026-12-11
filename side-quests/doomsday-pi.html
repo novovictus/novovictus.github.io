@@ -124,6 +124,10 @@
       color: #777;
       font-size: 0.9rem;
     }
+
+    figure { margin: 20px 0; }
+    figure img { display: block; max-width: 100%; max-height: 720px; width: auto; height: auto; border-radius: 10px; }
+    figcaption { margin-top: 8px; color: #a7adbb; font-size: 0.9rem; }
   </style>
 </head>
 <body>
@@ -140,6 +144,7 @@
     <a href="#controls">Controls and display</a>
     <a href="#audio">Playback</a>
     <a href="#retention">Retention</a>
+    <a href="#finished-build">Finished build</a>
   </nav>
 
   <h2 id="platform">December 7 · Selecting and bringing up the platform</h2>
@@ -172,7 +177,7 @@
   <p>The systemd listener then became the default at boot. Its first automatic runs looped because GPIO initialization failed under the service. Setting the working directory to the writable application directory cleared that failure. A subsequent boot-listener test captured speech, performed a lookup, played the answer, and returned to READY. The startup flow now plays a short spoken introduction before arming the button. Restarting the demo unit disrupted an SSH terminal during testing, so later checks used normal reboots.</p>
 
   <h3>Character display</h3>
-  <p>The LCD initially showed rows of blocks. The kit diagram showed a direct I²C connection, but the separate measurements showed 3.3 V on the Pi side and 5 V on the powered display's SDA and SCL. The build chose a bidirectional level shifter and kept the data lines disconnected pending that part. I²C was enabled, the device node and permissions were checked, and the display driver was wired into the same status function that reports to the console. The hook tries the two common backpack addresses. The physical display test and scrolling reply text are still pending.</p>
+  <p>The LCD initially showed rows of blocks. The kit diagram showed a direct I²C connection, but the separate measurements showed 3.3 V on the Pi side and 5 V on the powered display's SDA and SCL. The build chose a bidirectional level shifter and kept the data lines disconnected pending that part. I²C was enabled, the device node and permissions were checked, and the display driver was wired into the same status function that reports to the console. The hook tries the two common backpack addresses. The first hardware test is recorded in the December 11 entry.</p>
 
   <h2 id="audio">December 10 · Audible playback and startup speech</h2>
   <p>Playback moved from HDMI to the USB audio dongle and a powered speaker. A mixer sweep and replay tests picked full PCM volume. A reboot inspection found that the dongle had returned to 40%, so the pipeline now sets PCM playback to 100% immediately before <code>aplay</code>. The mixer was verified at 100% after a subsequent boot and playback test.</p>
@@ -182,6 +187,27 @@
   <p>Each turn can leave captured audio, a transcript, lookup excerpts, the reply, and a playback WAV. Cleanup keeps up to 200 turn folders for up to 14 days and rotates the event log at 5 MiB, with up to four archives. It skips cleanup when a turn holds the lock. Selected captures can be copied out for longer-term reference. The startup and latest-reply WAVs sit outside the turn-folder retention policy.</p>
   <p>The scheduling decision followed the way the appliance is used. A calendar timer assumed the Pi would be on overnight, so the final timer runs once, about three minutes after boot. The first attempt exposed a missing oneshot service and then a missing script. After installation, the restrictive file-creation mask left the unit unreadable to the shell user. Setting the unit mode to <code>0644</code> made it readable, and the timer was confirmed enabled.</p>
   <p><strong>Verified after reboot.</strong> At 16:30:04 local time, systemd started the cleanup service automatically. The script found 31 turn folders and the service exited successfully. No removals or rotations appeared in that run.</p>
+
+  <h2 id="finished-build">December 11 · Finished assembly and battery tests</h2>
+  <p>The LCD came up at I²C address <code>0x27</code> and displayed <code>DOOMSDAY PI</code> and <code>READY</code> on its first boot with the shifter. The two-channel MOSFET board translates SDA and SCL between the Pi’s 3.3 V side and the LCD’s 5 V side. The LCD and the shifter’s high side use separate leads from the Pi’s two 5 V header pins and share ground. The display shows the current state of the voice pipeline. Scrolling reply text remains unimplemented.</p>
+  <p>The bottom half of the Pi case became the chassis. An M2 screw and standoff secure the LCD, half an ink pen houses the red push-to-talk switch, and the salvaged speaker mounts on the side. Skull-and-crossbones hockey tape and zip ties hold the assembly together. Hot glue covers the exposed shifter connections and keeps the Dupont connectors seated.</p>
+
+  <figure>
+    <img src="doomsday-pi/rear.webp" width="2048" height="1536" loading="lazy" alt="Rear of Doomsday Pi showing the hot-glued level shifter, bundled wires, and side-mounted speaker" />
+    <figcaption>Rear view with the shifter, cable ties, and speaker wiring.</figcaption>
+  </figure>
+  <figure>
+    <img src="doomsday-pi/front.webp" width="1536" height="2048" loading="lazy" alt="Front of Doomsday Pi showing the LCD, exposed heatsink, red push-to-talk button, microphone, and skull-patterned tape" />
+    <figcaption>Front view with the display, microphone, and pen-mounted button.</figcaption>
+  </figure>
+
+  <h3>Boot and speech fixes</h3>
+  <p>Ollama’s HTTP endpoint answered before its model runner was ready. On one cold boot, the runner timed out during the first warm-up request and returned HTTP 500. Startup now retries one HTTP 500 after five seconds. A subsequent Anker boot reproduced the failure, recovered inside the listener, and reached <code>READY</code> with zero systemd restarts. The LCD bring-up turn also exposed a new speech artifact where Bella prefixed the reply with the role label <code>user</code> and echoed the transcript. The speech filter now removes that prefix when the text matches the transcript. Playback verification of that specific filter remains open.</p>
+
+  <h3>AC brick, Anker, and DeWalt</h3>
+  <p>The Anker and both DeWalt packs (4 Ah and 5 Ah PowerStack) completed full voice turns and logged undervoltage and throttling during their test boots. The two DeWalt packs reached <code>READY</code> in about 70.6 seconds, and both dipped during inference. Their raw chat latencies differed by 10.14 seconds, of which 9.46 seconds came from prompt processing. The prompts contained different amounts of context, so that comparison could not isolate the effect of the power supply.</p>
+  <p>A matched test ran the same 72-token generation on AC and on the Anker, with the model already warm. The AC brick produced 5.50 tokens per second and took 13.10 seconds to generate. The Anker produced 5.53 tokens per second and took 13.02 seconds. Both runs had zero service restarts. The AC brick recorded <code>0x0</code> before and after the benchmark. The Anker already had the boot’s undervoltage and throttling flags set before the benchmark, so the readings do not establish whether another dip occurred during generation.</p>
+  <p>For this portable demo, the Anker completed a live voice turn and matched AC generation speed in the controlled run. The AC brick remains the clean power baseline.</p>
 </main>
 </body>
 </html>
