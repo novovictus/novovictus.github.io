@@ -152,6 +152,7 @@
     <a href="#audio">Playback</a>
     <a href="#retention">Retention</a>
     <a href="#finished-build">Finished build</a>
+    <a href="#conversation-tests">Conversation tests</a>
   </nav>
 
   <h2 id="platform">December 7 · Selecting and bringing up the platform</h2>
@@ -243,6 +244,29 @@
   <p>The Anker and both DeWalt packs (4 Ah and 5 Ah PowerStack) completed full voice turns and logged undervoltage and throttling during their test boots. The two DeWalt packs reached <code>READY</code> in about 70.6 seconds, and both dipped during inference. Their raw chat latencies differed by 10.14 seconds, of which 9.46 seconds came from prompt processing. The prompts contained different amounts of context, so that comparison could not isolate the effect of the power supply.</p>
   <p>A matched test ran the same 72-token generation on AC and on the Anker, with the model already warm. The AC brick produced 5.50 tokens per second and took 13.10 seconds to generate. The Anker produced 5.53 tokens per second and took 13.02 seconds. Both runs had zero service restarts. The AC brick recorded <code>0x0</code> before and after the benchmark. The Anker already had the boot’s undervoltage and throttling flags set before the benchmark, so the readings do not establish whether another dip occurred during generation.</p>
   <p>The roughly 13 seconds measures generation alone on the fixed prompt. A live Anker turn took about 61 seconds from the logged transcript to <code>READY</code> after playback. That interval includes the Wikipedia lookup, model request, speech synthesis, and playback. It starts after recording and transcription. The AC brick remains the clean power baseline, and the Anker completed the portable voice test.</p>
+
+  <h2 id="conversation-tests">December 12 · Conversation loops, recovery, and physical mic tests</h2>
+
+  <h3>Keeping a conversation across button presses</h3>
+  <p>One series of voice turns got stuck repeating the same answer after the subject changed. The first clue was that Whisper produced different transcripts and each turn produced a new WAV. Replaying a concrete geography question with and without the old history worked both times. Replaying the exact failed turn about changing subjects reproduced the repeated answer with history alone. Adding its saved Wiki excerpts reproduced it again. A fresh conversation stopped the exact repeat, but Bella still leaned on the original survival framing.</p>
+  <p>I replayed the same inputs with Qwen2.5 3B. Qwen stopped repeating Bella’s wording and still answered an earlier question. A shorter system prompt, moving excerpts away from the current question, and removing Wiki each changed the answer without reliably switching topics. In the reduced-history test, only the fresh request produced a clearly unrelated subject. This was one difficult topic-change case, so I kept Bella for the demo.</p>
+  <p>I considered keeping an interactive Ollama terminal open. The CLI maintains its own list of messages, while the API takes the message list from the application. I kept the API and had the voice service save the actual user message, including its Wiki excerpts, alongside the reply Ryan spoke. Each press can now build on earlier questions, answers, and lookup results. The model stays loaded between turns, and the context window remains 2,048 tokens.</p>
+
+  <h3>Remote voice tests and the cost of a long session</h3>
+  <p>In a four-turn octopus test, the app sent 2, 4, 6, then 8 messages. Bella recalled the animal, copper, and oxygen in the final recap, and carried forward its earlier factual mistake about the name of the blood protein. Subsequent prompts switched to a tarp shelter and then a printer joke. A later recap omitted the earlier octopus discussion and ran into the output limit. The octopus turns were still in the saved conversation. The runner log alone could not establish which older messages reached the model after Ollama assembled the prompt.</p>
+  <p>The remote test initially generated reply WAVs without playing them. I replayed the files through the build’s normal cue, boost, and USB playback path to verify audible speech separately. In an eight-turn snapshot, the Pi had 4.3 GiB of available RAM, zero swap use, a temperature of 47.2 °C, zero listener restarts, and <code>0x0</code> throttling flags. One short joke generated 19 tokens in 6.45 seconds, but processing the prompt took 64.91 seconds. Both the context size and the amount of cached prompt work varied across those turns. The context and generation budgets stayed unchanged.</p>
+
+  <h3>Startup instructions and silent presses</h3>
+  <p>The startup warm-up generates a short intro with varied sampling, then appends fixed push-to-talk instructions before the display shows <code>READY</code>. A three-second silence test exposed a separate issue. Whisper returned <code>[BLANK_AUDIO]</code>, and the ordinary path sent it to Wiki and Bella anyway. Blank recordings now use a short mic-check prompt with varied sampling. The app strips leading model markers, takes the first usable sentence, and appends fixed button instructions. It uses a scripted joke if the generated line cannot be used. The mic check skips Wiki and leaves the active conversation alone.</p>
+  <p>The revised path passed the simulated silence test and later handled silent presses on the physical button during the battery run. A regular prompt still went through lookup, inference, and speech synthesis. That regression test also exposed an ordinary speech-recognition error and a wrong answer to a compass question.</p>
+
+  <h3>Battery run and a same-boot reset</h3>
+  <p>On a fresh battery boot, a deliberately absurd toaster scenario led to eleven turns with the same toaster-themed answer in the first diagnostic capture. The transcripts and Wiki articles changed while the generated reply stayed the same. Requests to start over were treated as conversation turns. The mic-check path still produced distinct replies. The Pi recorded undervoltage during the boot, so I kept the battery in place for the reset comparison.</p>
+  <p>A simulated multiplication question still produced the toaster reply. I backed up the conversation and cleared its turns, then repeated the question on the same boot. The transcript, Wiki excerpts, and system prompt matched. With 28 submitted messages and 1,943 evaluated prompt tokens, Ollama took 82.9 seconds and repeated the toaster reply. With two messages and 832 evaluated prompt tokens, it took 28.0 seconds and returned the correct calculation, along with an unrelated warning. Six more spoken prompts avoided the exact loop. The unit could again follow a topic, although it still sometimes pulled earlier material into an unrelated answer.</p>
+  <p>The first diagnostic archive preserved the battery boot journal, configuration, turn files, and conversation. A follow-up archive held the post-reset turns on the same boot. Its journal capture failed, so the app events provide the timing and outcome for those later turns.</p>
+
+  <h3>Planned voice commands</h3>
+  <p>The next test is a one-command mode entered by saying <code>system prompt</code> while holding the talk button. The LCD would acknowledge the mode, and a second press would accept a fixed command for conversation reset, diagnostic capture, Wi-Fi off or on, or confirmed graceful shutdown. Fixed spoken acknowledgments, cancellation, and a short timeout are part of the plan. The control path would run independently of Bella and Wikipedia.</p>
 </main>
 </body>
 </html>
