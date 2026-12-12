@@ -130,10 +130,6 @@
     .model-matrix caption { text-align: left; padding-bottom: 8px; }
     .model-matrix th, .model-matrix td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid #2a2e39; }
     .model-matrix thead th { background-color: #171a22; }
-
-    figure { margin: 20px 0; }
-    figure img { display: block; max-width: 100%; max-height: 720px; width: auto; height: auto; border-radius: 10px; }
-    figcaption { margin-top: 8px; color: #a7adbb; font-size: 0.9rem; }
   </style>
 </head>
 <body>
@@ -153,6 +149,7 @@
     <a href="#retention">Retention</a>
     <a href="#finished-build">Finished build</a>
     <a href="#conversation-tests">Conversation tests</a>
+    <a href="#voice-commands">Voice commands</a>
   </nav>
 
   <h2 id="platform">December 7 · Selecting and bringing up the platform</h2>
@@ -226,15 +223,6 @@
   <p>The LCD came up at I²C address <code>0x27</code> and displayed <code>DOOMSDAY PI</code> and <code>READY</code> on its first boot with the shifter. The two-channel MOSFET board translates SDA and SCL between the Pi’s 3.3 V side and the LCD’s 5 V side. The LCD and the shifter’s high side use separate leads from the Pi’s two 5 V header pins and share ground. The display shows the current state of the voice pipeline. Scrolling reply text remains unimplemented.</p>
   <p>The bottom half of the Pi case became the chassis. An M2 screw and standoff secure the LCD, half an ink pen houses the red push-to-talk switch, and the salvaged speaker mounts on the side. Skull-and-crossbones hockey tape and zip ties hold the assembly together. Hot glue covers the exposed shifter connections and keeps the Dupont connectors seated.</p>
 
-  <figure>
-    <img src="doomsday-pi/rear.webp" width="2048" height="1536" loading="lazy" alt="Rear of Doomsday Pi showing the hot-glued level shifter, bundled wires, and side-mounted speaker" />
-    <figcaption>Rear view with the shifter, cable ties, and speaker wiring.</figcaption>
-  </figure>
-  <figure>
-    <img src="doomsday-pi/front.webp" width="1536" height="2048" loading="lazy" alt="Front of Doomsday Pi showing the LCD, exposed heatsink, red push-to-talk button, microphone, and skull-patterned tape" />
-    <figcaption>Front view with the display, microphone, and pen-mounted button.</figcaption>
-  </figure>
-
   <h3>Boot and speech fixes</h3>
   <p>Ollama’s HTTP endpoint answered before its model runner was ready. On one cold boot, the runner timed out during the first warm-up request and returned HTTP 500. Startup now retries one HTTP 500 after five seconds. On an Anker boot, the first warm-up returned HTTP 500 at 37.0 seconds. The retry succeeded at 79.7 seconds, the first undervoltage warning appeared at 82.8 seconds, and the listener reached <code>READY</code> at 88.5 seconds with zero systemd restarts. That sequence provides no evidence that undervoltage caused the initial 500. The LCD bring-up turn also exposed a new speech artifact where Bella prefixed the reply with the role label <code>user</code> and echoed the transcript. The speech filter now removes that prefix when the text matches the transcript. Playback verification of that specific filter remains open.</p>
 
@@ -265,8 +253,12 @@
   <p>A simulated multiplication question still produced the toaster reply. I backed up the conversation and cleared its turns, then repeated the question on the same boot. The transcript, Wiki excerpts, and system prompt matched. With 28 submitted messages and 1,943 evaluated prompt tokens, Ollama took 82.9 seconds and repeated the toaster reply. With two messages and 832 evaluated prompt tokens, it took 28.0 seconds and returned the correct calculation, along with an unrelated warning. Six more spoken prompts avoided the exact loop. The unit could again follow a topic, although it still sometimes pulled earlier material into an unrelated answer.</p>
   <p>The first diagnostic archive preserved the battery boot journal, configuration, turn files, and conversation. A follow-up archive held the post-reset turns on the same boot. Its journal capture failed, so the app events provide the timing and outcome for those later turns.</p>
 
-  <h3>Planned voice commands</h3>
-  <p>The next test is a one-command mode entered by saying <code>system prompt</code> while holding the talk button. The LCD would acknowledge the mode, and a second press would accept a fixed command for conversation reset, diagnostic capture, Wi-Fi off or on, or confirmed graceful shutdown. Fixed spoken acknowledgments, cancellation, and a short timeout are part of the plan. The control path would run independently of Bella and Wikipedia.</p>
+  <h2 id="voice-commands">December 12 · Voice commands and shutdown</h2>
+  <p>The conversation loop gave me a reason to add a separate control path. Say <code>system prompt</code>, release the button, and wait for Ryan to read the command list. The next press starts one command. The listener accepts a fixed set of phrases, bypasses Bella and Wikipedia for command handling, and returns to <code>READY</code> after a command, cancellation, or 20 seconds without a press. An accepted push-to-talk press now plays the same one-second cue used before replies. The microphone opens after the cue, and releasing during the tone skips the recording.</p>
+  <p>Ryan’s command list starts with <code>test</code>, followed by <code>log</code>, <code>wifi</code>, <code>offline</code>, <code>reset</code>, <code>shutdown</code>, and <code>self destruct</code>. The first reboot verified that <code>cancel</code> and the timeout returned to <code>READY</code>, and that <code>reset</code> removed six saved messages while retaining the system prompt and the warm model.</p>
+  <p>The health test uses the spoken request to exercise the button, mic, and transcription, then checks the LCD, the loaded Ollama runner, a local Wikipedia lookup, and Ryan’s audio path. The healthy run passed and was audible. A detected failure triggers the same diagnostic capture as <code>log</code>. The explicit log command saved an archive with recent events, turn details, and system diagnostics. The archives follow the existing turn retention policy.</p>
+  <p>The Wi-Fi commands toggle the radio through NetworkManager. Both worked in a test with Ethernet connected. Shutdown requires a separate confirmation press. The first two-word confirmation canceled the request during testing, so I shortened the recognized phrase to <code>confirm</code> and updated Ryan’s instructions. The single-word confirmation successfully powered off the Pi through systemd. The confirmation also accepts <code>cancel</code> and expires after 20 seconds.</p>
+  <p>The theatrical self-destruct command saves a diagnostic archive before Ryan starts counting down. The LCD scrambles in time with the countdown and goes blank for three seconds at zero. Ryan then reads one of six prerecorded endings while the display shows its matching caption. Three complete runs picked three different endings, and a separate button press canceled a fourth run and returned the unit to <code>READY</code>.</p>
 </main>
 </body>
 </html>
