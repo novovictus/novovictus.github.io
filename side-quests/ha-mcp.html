@@ -66,7 +66,7 @@
     <p>A read-only pilot for querying shop temperatures and equipment state through Home Assistant MCP. HA-MCP runs in an unprivileged Proxmox LXC alongside Home Assistant. Home Assistant handles scheduled checks and freeze alerts locally.</p>
 
     <h2>Current status</h2>
-    <p><strong>Local pilot verified on <time datetime="2026-12-16">December 16, 2026</time>.</strong> HA-MCP 9.5.0 starts through systemd and listens on the container’s loopback interface. The next milestone is a sensor read from ChatGPT through an outbound Secure MCP Tunnel.</p>
+    <p><strong>ChatGPT sensor reads verified on <time datetime="2026-12-16">December 16, 2026</time>.</strong> HA-MCP 9.5.0 and the Secure MCP Tunnel client run as systemd services in the same container. HA-MCP listens on the container’s loopback interface.</p>
     <div class="table-wrap">
       <table>
         <thead>
@@ -75,8 +75,8 @@
         <tbody>
           <tr><th scope="row">Home Assistant API</th><td>Verified</td><td>The container received the expected HTTP 401 without a token. Authenticated startup then returned HTTP 200 from the configuration endpoint and authenticated over WebSocket.</td></tr>
           <tr><th scope="row">HA-MCP service</th><td>Verified</td><td>The service is enabled at container boot. An MCP initialization request to the running systemd instance returned the server version and reported Read Only Mode active.</td></tr>
-          <tr><th scope="row">OpenAI Secure MCP Tunnel</th><td>Pending</td><td>Confirm Platform tunnel permissions and workspace association. Provision a restricted runtime key and verify the tunnel client’s readiness from the same container.</td></tr>
-          <tr><th scope="row">ChatGPT sensor read</th><td>Pending</td><td>With the workstation SSH forward closed, read the shop work-level temperature through the ChatGPT connector and record the entity ID, value, and unit.</td></tr>
+          <tr><th scope="row">OpenAI Secure MCP Tunnel</th><td>Verified</td><td>The tunnel client returned ready after moving from a foreground run to systemd. It connects to HA-MCP over loopback.</td></tr>
+          <tr><th scope="row">ChatGPT sensor read</th><td>Verified</td><td>The connected ChatGPT plugin returned live state, units, and update timestamps for the shop’s indoor, floor, and ceiling temperature sensors.</td></tr>
         </tbody>
       </table>
     </div>
@@ -86,14 +86,11 @@
       <li>Created a separate Debian container and confirmed Home Assistant API reachability by LAN address after the container failed to resolve the local hostname.</li>
       <li>Authenticated with a dedicated non-admin Home Assistant account, opened the HA-MCP settings through a temporary SSH forward, and enabled Read Only Mode.</li>
       <li>Moved HA-MCP from a foreground test into systemd with a stable endpoint. Confirmed Read Only Mode persisted through the restart using the MCP handshake.</li>
+      <li>Provisioned a tunnel with a restricted runtime key, verified service readiness, and connected the private ChatGPT plugin. Queried three shop temperature sensors through the connector.</li>
     </ul>
 
-    <h2>Next session</h2>
-    <ol>
-      <li>Create the Secure MCP Tunnel in the intended Platform organization and associate it with the target ChatGPT workspace.</li>
-      <li>Run the tunnel client as a second systemd service in the same container, using the existing loopback listener as its upstream.</li>
-      <li>Check tunnel readiness, add the private connector, and verify one sensor read independently of the workstation.</li>
-    </ol>
+    <h2>Next check</h2>
+    <p>Verify both services come back after a planned container reboot, then repeat the ChatGPT sensor read.</p>
     <p>The pilot uses on-demand queries. Any future API-based polling job will need an explicit request cap and a billing cutoff before it runs unattended.</p>
   </main>
 </body>
