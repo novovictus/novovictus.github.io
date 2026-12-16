@@ -78,6 +78,7 @@
           <tr><th scope="row">OpenAI Secure MCP Tunnel</th><td>Verified</td><td>The tunnel client returned ready after moving from a foreground run to systemd. It connects to HA-MCP over loopback.</td></tr>
           <tr><th scope="row">ChatGPT sensor read</th><td>Verified</td><td>The connected ChatGPT plugin returned live state, units, and update timestamps for the shop’s indoor, floor, and ceiling temperature sensors.</td></tr>
           <tr><th scope="row">Proxmox startup and shutdown order</th><td>Configured</td><td>Home Assistant starts first, the Tailscale container starts next, and the MCP container starts last. Proxmox reverses that order on node shutdown.</td></tr>
+          <tr><th scope="row">LXC reboot recovery</th><td>Verified</td><td>Networking and both services came up automatically. The tunnel service became active four seconds after boot. Its readiness endpoint returned HTTP 200, and ChatGPT read the indoor temperature after reboot.</td></tr>
         </tbody>
       </table>
     </div>
@@ -88,10 +89,11 @@
       <li>Authenticated with a dedicated non-admin Home Assistant account, opened the HA-MCP settings through a temporary SSH forward, and enabled Read Only Mode.</li>
       <li>Moved HA-MCP from a foreground test into systemd with a stable endpoint. Confirmed Read Only Mode persisted through the restart using the MCP handshake.</li>
       <li>Provisioned a tunnel with a restricted runtime key, verified service readiness, and connected the private ChatGPT plugin. Queried three shop temperature sensors through the connector.</li>
+      <li>Removed the unused DHCPv6 configuration after it blocked container boot. Added a systemd pre-start check that waits for the HA-MCP tool catalog before launching the tunnel. Verified automatic recovery on the next container reboot.</li>
     </ul>
 
     <h2>Next check</h2>
-    <p>Verify both services come back after a planned MCP container reboot, then repeat the ChatGPT sensor read. Verify guest ordering during a separate planned Proxmox node restart.</p>
+    <p>Verify guest ordering during a planned Proxmox node restart.</p>
     <p>The pilot uses on-demand queries. Any future API-based polling job will need an explicit request cap and a billing cutoff before it runs unattended.</p>
   </main>
 </body>
