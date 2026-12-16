@@ -77,6 +77,7 @@
           <tr><th scope="row">HA-MCP service</th><td>Verified</td><td>The service is enabled at container boot. An MCP initialization request to the running systemd instance returned the server version and reported Read Only Mode active.</td></tr>
           <tr><th scope="row">OpenAI Secure MCP Tunnel</th><td>Verified</td><td>The tunnel client returned ready after moving from a foreground run to systemd. It connects to HA-MCP over loopback.</td></tr>
           <tr><th scope="row">ChatGPT sensor read</th><td>Verified</td><td>The connected ChatGPT plugin returned live state, units, and update timestamps for the shop’s indoor, floor, and ceiling temperature sensors.</td></tr>
+          <tr><th scope="row">Proxmox startup and shutdown order</th><td>Configured</td><td>Home Assistant starts first, the Tailscale container starts next, and the MCP container starts last. Proxmox reverses that order on node shutdown.</td></tr>
         </tbody>
       </table>
     </div>
@@ -90,7 +91,7 @@
     </ul>
 
     <h2>Next check</h2>
-    <p>Verify both services come back after a planned container reboot, then repeat the ChatGPT sensor read.</p>
+    <p>Verify both services come back after a planned MCP container reboot, then repeat the ChatGPT sensor read. Verify guest ordering during a separate planned Proxmox node restart.</p>
     <p>The pilot uses on-demand queries. Any future API-based polling job will need an explicit request cap and a billing cutoff before it runs unattended.</p>
   </main>
 </body>
